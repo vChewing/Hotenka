@@ -1,9 +1,11 @@
-// swift-tools-version: 6.2
-
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
   name: "Hotenka",
+  platforms: [
+    .macOS(.v12),
+  ],
   products: [
     .library(
       name: "Hotenka",
@@ -14,11 +16,19 @@ let package = Package(
   targets: [
     .target(
       name: "Hotenka",
-      dependencies: []
+      dependencies: [],
+      swiftSettings: [
+        .defaultIsolation(MainActor.self), // set Default Actor Isolation
+      ]
     ),
     .testTarget(
       name: "HotenkaTests",
-      dependencies: ["Hotenka"]
+      dependencies: [
+        "Hotenka",
+      ],
+      swiftSettings: [
+        .defaultIsolation(MainActor.self), // set Default Actor Isolation
+      ]
     ),
   ]
 )

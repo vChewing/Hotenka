@@ -23,7 +23,7 @@ print(converted) // 為中華崛起而讀書
 
 ## 著作權 (Credits)
 
-- (c) 2026 and onwards The vChewing Project (MIT-NTL License).
+- (c) 2026 and onwards The vChewing Project (MulanPSL-2.0 License).
   - Programmer: Shiki Suen
 - Translation data from OpenCC (Apache License 2.0).
 
