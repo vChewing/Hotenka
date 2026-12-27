@@ -1,7 +1,7 @@
 # Hotenka - 格物致知專用文件
 
 > 本文檔供 AI Agent 在每次幹活前迅速了解專案全貌。
-> 最後更新：2026-08-27（Phase 02 完結：zh2KX 康熙字典「一對多」語義誤轉的字詞消歧——移除破壞性單字對映＋39 條罕見義項詞條；鏡照自 vChewing-macOS Phase 152 第三波）
+> 最後更新：2026-12-27（v2.1.0／Phase 03 完結：UTF-8 byte 單趟掃描＋compact Unicode scalar 前綴索引；鏡照自 vChewing-macOS Phase 422）
 > AI Agent 得特別注意本文所提到的「Response Pattern」。
 
 ---
@@ -64,7 +64,7 @@ Hotenka (單一 library target)
     ├── init(stringMap:)
     ├── query(dict:key:)
     └── convert(_:to:)
-        └── longest-match scan over StringMap
+        └── UTF-8 byte scan with compact prefix index
 ```
 
 測試端的資料流如下：
@@ -87,8 +87,8 @@ Tests/HotenkaTestDictData/*.txt
 | `DictType` | `HotenkaChineseConverter.swift` | 六種辭典方向列舉：`zh2TW` / `zh2HK` / `zh2SG` / `zh2JP` / `zh2KX` / `zh2CN` |
 | `DictType.rawKeyString` | 同上 | 將列舉值映射到實際檔名與字典 key |
 | `HotenkaChineseConverter` | 同上 | 主轉換器，以 StringMap 為唯一輸入格式 |
-| `maximumKeyLengths: [Int]` | 同上（private let） | 六個字典方向的最大鍵長表，用來縮小 longest-match scan 視窗 |
-| `Hotenka.StringMap` | `HotenkaStringMap.swift` | 緊湊文字格式；UTF-8 header + ASCII hex index table + 原始文字 data block |
+| `maximumKeyLengths: [Int]` | 同上（private let） | 六個字典方向的最大鍵長表；用於判定空字典（`> 0`） |
+| `Hotenka.StringMap` | `HotenkaStringMap.swift` | 緊湊文字格式；UTF-8 header + ASCII hex index table + 原始文字 data block；載入時建 `PrefixIndex` |
 
 ---
 
@@ -111,22 +111,22 @@ Tests/HotenkaTestDictData/*.txt
 
 - `init(stringMapPath:) throws`：載入 StringMap 檔案並建立最大鍵長表
 - `init(stringMap:)`：直接從已載入的 StringMap 建立轉換器
-- `convert(_:to:)`：先做 canonical normalization，再以 longest-match scan 直接查詢 StringMap
-- `query(dict:key:)`：先做 canonical normalization，再做 exact query
+- `convert(_:to:)`：先做 canonical normalization，再以 UTF-8 byte 單趟掃描與 compact prefix index 做 longest-match
+- `query(dict:key:)`：先做 canonical normalization，再用同一前綴索引做 exact query
 
 不再有 JSON / plist / SQLite / dictDir 路徑。init 為 throwing，不會靜默吞掉錯誤。
 
-### 4.3 轉換核心 — Canonical-Normalized Longest-Match Scan
+### 4.3 轉換核心 — UTF-8 Byte Scan with Compact Prefix Index
 
 `convert(_:to:)` 的實作：
 
 1. 對輸入先做 canonical normalization（`precomposedStringWithCanonicalMapping`）
-2. 依字典方向讀取對應的 `maximumKeyLength`
-3. 在每個起點從最長候選一路往下縮短
-4. 直接呼叫 `StringMap.query(dict:key:)` 做 exact query
-5. 命中時輸出替換值，未命中時原樣輸出一個字元
+2. 以 UTF-8 contiguous bytes 單趟掃描；以 Unicode scalar 為步進單位
+3. 每個位置透過 `StringMap` 載入時建置之 `PrefixIndex` 單趟走訪，取得最長匹配
+4. 命中時直接將字典值的 UTF-8 bytes 附加至輸出；未命中時附加原 scalar bytes
+5. 輸出以 `String(decoding:as:UTF8.self)` 成形
 
-這個版本放棄了常駐 trie。原因不是功能性，而是實測 memory profile 證明 trie 會把 StringMap 省下的 retained heap 吃回去，因此最終版本改回直接查詢 StringMap，只保留一張極小的最大鍵長表。
+`PrefixIndex` 以排序後平坦 `UInt32` 陣列儲存（`childStart` / `edgeSymbol` / `edgeTarget` / `terminalValueStart`），無 per-candidate 配置與重複二元搜尋。現行 fixture 之常駐索引 `1,305,136` bytes，仍小於 `StringMap` storage `1,452,905` bytes；`convert` 對長文字為線性時間。舊版 `String.Index` 逐 grapheme 走訪與多輪 binary search 已移除。
 
 ### 4.4 StringMap — Text-Based 單一連續 Data
 
@@ -136,9 +136,9 @@ Tests/HotenkaTestDictData/*.txt
 - 每個辭典方向有固定長度 descriptor，記錄 entry count、maximum key length、index start、data start、data end
 - index table 以固定寬度 ASCII hex line 保存每筆記錄在 data block 內的起始位移
 - data block 直接保存排序後的 `key<TAB>value<LF>` UTF-8 文字
-- 載入時會先把 `CRLF` 正規化成 `LF`
-- 仍保留 binary search 的 exact query
-- 轉換器只額外保留一張最大鍵長表，不再常駐 trie / prefix index
+- 載入時會先把 `CRLF` 正規化成 `LF`，並由既有資料建立 `PrefixIndex`（不改動檔案格式）
+- exact query 與 convert 共用同一 `PrefixIndex`
+- 轉換器額外保留最大鍵長表與 compact prefix index（常駐索引小於 `StringMap` storage）
 
 序列化天然 deterministic，適合作為穩定 fixture 與 production format。
 
@@ -149,7 +149,8 @@ Tests/HotenkaTestDictData/*.txt
 - 以 Swift 實作的簡繁中文轉換器
 - 以 OpenCC 系資料為基底的六組字典方向
 - StringMap 緊湊文字格式的載入與序列化
-- canonical-normalized longest-match scan
+- canonical-normalized UTF-8 byte 單趟掃描＋compact Unicode scalar 前綴索引
+- 長文字線性轉換與零 per-candidate 配置熱路徑
 - StringMap CRLF 輸入相容
 - StringMap deterministic fixture 生成與 byte-for-byte 驗證
 - StringMap UTF-8 text-based 產物驗證
@@ -169,7 +170,7 @@ Tests/HotenkaTestDictData/*.txt
 
 ### A2.1 當前已知問題 / 現況約束
 
-1. `DevPlans/Reqs4LLM/Reqs_0011-0020.md` 目前仍為空白骨架；後續 phase 尚未正式起草。
+1. `DevPlans/Reqs4LLM/Reqs_0011-0020.md` 已收 Phase 03；後續 phase 尚未起草。
 2. `swift test` 會重建 `Tests/HotenkaTestDictData/convdict.stringmap`；這是衍生產物，不是手工維護來源。
 3. `makefile` 目前只定義 `lint` 與 `format`。
 4. `Package.swift` 目前沒有 `platforms` 宣告。
@@ -190,8 +191,8 @@ Tests/HotenkaTestDictData/*.txt
 | `Package.swift` | 單一 `Hotenka` library product 的 SwiftPM 定義 |
 | `README.md` | 專案用途與基本使用說明 |
 | `makefile` | 目前僅有 `lint` / `format` 兩個目標 |
-| `Sources/Hotenka/HotenkaChineseConverter.swift` | 主轉換器、DictType 列舉、canonical-normalized longest-match scan |
-| `Sources/Hotenka/HotenkaStringMap.swift` | StringMap 純文字格式、header/index/data layout、詞條迭代 |
+| `Sources/Hotenka/HotenkaChineseConverter.swift` | 主轉換器、DictType 列舉、canonical-normalized conversion 入口 |
+| `Sources/Hotenka/HotenkaStringMap.swift` | StringMap 純文字格式、header/index/data layout、詞條迭代、載入時前綴索引與 UTF-8 byte 轉換 |
 | `Tests/HotenkaTests/HotenkaTestSupport.swift` | fixture builder、txt 字典載入器、sample conversion 驗證 |
 | `Tests/HotenkaTests/HotenkaTests_StringMap.swift` | StringMap fixture 生成、載入、CRLF 相容、deterministic 驗證 |
 | `Tests/HotenkaTestDictData/` | 六組原始 txt 字典與衍生 StringMap fixture |

@@ -58,43 +58,7 @@ public final class HotenkaChineseConverter {
     let normalizedInput = input.precomposedStringWithCanonicalMapping
     let maximumKeyLength = maximumKeyLengths[dictType.rawValue]
     guard maximumKeyLength > 0 else { return normalizedInput }
-
-    var result = String()
-    result.reserveCapacity(normalizedInput.utf8.count)
-    var currentIndex = normalizedInput.startIndex
-
-    while currentIndex < normalizedInput.endIndex {
-      let remainingCount = normalizedInput.distance(
-        from: currentIndex,
-        to: normalizedInput.endIndex
-      )
-      var candidateLength = min(maximumKeyLength, remainingCount)
-      var matchedValue: String?
-      var matchedEndIndex = currentIndex
-
-      while candidateLength > 0 {
-        let candidateEndIndex = normalizedInput.index(currentIndex, offsetBy: candidateLength)
-        let candidateKey = String(normalizedInput[currentIndex ..< candidateEndIndex])
-
-        if let value = stringMap.query(dict: dictType, key: candidateKey) {
-          matchedValue = value
-          matchedEndIndex = candidateEndIndex
-          break
-        }
-
-        candidateLength -= 1
-      }
-
-      if let matchedValue {
-        result.append(matchedValue)
-        currentIndex = matchedEndIndex
-      } else {
-        result.append(normalizedInput[currentIndex])
-        currentIndex = normalizedInput.index(after: currentIndex)
-      }
-    }
-
-    return result
+    return stringMap.convert(normalizedInput: normalizedInput, to: dictType)
   }
 
   public func query(dict dictType: DictType, key: String) -> String? {
@@ -107,14 +71,17 @@ public final class HotenkaChineseConverter {
     let stringMapStorageBytes: Int
     let retainedIndexBytes: Int
     let maximumKeyLengthTableBytes: Int
+    let prefixIndexBytes: Int
   }
 
   func debugProfile() -> DebugProfile {
     let maximumKeyLengthTableBytes = maximumKeyLengths.count * MemoryLayout<Int>.stride
+    let prefixIndexBytes = stringMap.prefixIndexByteCount
     return DebugProfile(
       stringMapStorageBytes: stringMap.storageByteCount,
-      retainedIndexBytes: maximumKeyLengthTableBytes,
-      maximumKeyLengthTableBytes: maximumKeyLengthTableBytes
+      retainedIndexBytes: maximumKeyLengthTableBytes + prefixIndexBytes,
+      maximumKeyLengthTableBytes: maximumKeyLengthTableBytes,
+      prefixIndexBytes: prefixIndexBytes
     )
   }
 
