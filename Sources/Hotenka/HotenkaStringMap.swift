@@ -5,7 +5,7 @@
 import Foundation
 
 extension Hotenka {
-  public struct StringMap {
+  public struct StringMap: Sendable {
     // MARK: Lifecycle
 
     public init(fileURL: URL) throws {
@@ -103,7 +103,7 @@ extension Hotenka {
 
     // MARK: Public
 
-    public enum StringMapError: Error {
+    public enum StringMapError: Error, Sendable {
       case fileTooLarge
       case invalidMagic
       case invalidHeader

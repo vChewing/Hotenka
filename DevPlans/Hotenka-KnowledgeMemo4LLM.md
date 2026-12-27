@@ -1,7 +1,7 @@
 # Hotenka - 格物致知專用文件
 
 > 本文檔供 AI Agent 在每次幹活前迅速了解專案全貌。
-> 最後更新：2026-12-27（v2.1.0／Phase 03 完結：UTF-8 byte 單趟掃描＋compact Unicode scalar 前綴索引；鏡照自 vChewing-macOS Phase 422）
+> 最後更新：2026-12-27（v2.1.1／Phase 04 完結：解除 MainActor 限定，提供 nonisolated／Sendable 唯讀轉換入口）
 > AI Agent 得特別注意本文所提到的「Response Pattern」。
 
 ---
@@ -11,10 +11,10 @@
 **Hotenka** 是一個專注於**簡繁中文轉換**的 Swift Package。轉換資料採 OpenCC 系資料並做在地化調整。README 文末保留一行歷史說明：2022-2025 版本曾是 NCChineseConverter 的 Swift rewrite；當前 2026 版實作則已重寫且不考慮向後相容。
 
 - **套件型態**：單一 SwiftPM library product `Hotenka`
-- **Package manifest**：`// swift-tools-version: 6.2`
+- **Package manifest**：`// swift-tools-version: 6.4`
 - **外部 Swift 套件依賴**：無
 - **系統模組依賴**：`Foundation`
-- **授權**：MIT-NTL License（見根目錄 `LICENSE`）
+- **授權**：MulanPSL-2.0 License（見根目錄 `LICENSE`）
 
 > 這個 repo 目前的實際範圍，是一個字典驅動的中文轉換器與其測試資料，不應寫成 Trie / 語言模型 / 組字器 / 多模組 IME pipeline。
 
@@ -113,6 +113,7 @@ Tests/HotenkaTestDictData/*.txt
 - `init(stringMap:)`：直接從已載入的 StringMap 建立轉換器
 - `convert(_:to:)`：先做 canonical normalization，再以 UTF-8 byte 單趟掃描與 compact prefix index 做 longest-match
 - `query(dict:key:)`：先做 canonical normalization，再用同一前綴索引做 exact query
+- 並行：`Package.swift` 不再套用 `.defaultIsolation(MainActor.self)`；`HotenkaChineseConverter`、`Hotenka.StringMap`、`DictType` 皆為 `Sendable`，建構後唯讀，`init`／`convert`／`query` 為 nonisolated 入口，可安全由背景工作執行緒呼叫（v2.1.1，Phase 04）。
 
 不再有 JSON / plist / SQLite / dictDir 路徑。init 為 throwing，不會靜默吞掉錯誤。
 
@@ -157,6 +158,7 @@ Tests/HotenkaTestDictData/*.txt
 - sample phrase 回歸測試
 - composed/decomposed Unicode regression test
 - retained-memory profile test
+- nonisolated／Sendable 唯讀入口與背景並行轉換回歸測試（v2.1.1）
 
 ---
 

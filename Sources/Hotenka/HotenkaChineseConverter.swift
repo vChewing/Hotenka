@@ -6,7 +6,7 @@ import Foundation
 
 // MARK: - DictType
 
-public enum DictType: Int, CaseIterable {
+public enum DictType: Int, CaseIterable, Sendable {
   case zhHantTW = 0
   case zhHantHK = 1
   case zhHansSG = 2
@@ -38,7 +38,7 @@ public enum Hotenka {}
 
 // MARK: - HotenkaChineseConverter
 
-public final class HotenkaChineseConverter {
+public final class HotenkaChineseConverter: Sendable {
   // MARK: Lifecycle
 
   public init(stringMapPath: String) throws {

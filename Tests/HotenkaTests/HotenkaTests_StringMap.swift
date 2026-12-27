@@ -161,6 +161,38 @@ struct HotenkaTests {
     #expect(converter.convert(input, to: .zhHantTW) == expected)
   }
 
+  @Test
+  func concurrentConversionAndQueryAreSafeFromBackgroundTasks() async throws {
+    let url = try HotenkaTestSupport.ensureStringMapFixture()
+    let converter = try HotenkaChineseConverter(stringMapPath: url.path)
+    let results = try await withThrowingTaskGroup(
+      of: (String, String?).self,
+      returning: [(String, String?)].self
+    ) { group in
+      for _ in 0 ..< 32 {
+        group.addTask {
+          let converted = converter.convert(
+            HotenkaTestSupport.sampleInput,
+            to: .zhHantTW
+          )
+          let queried = converter.query(dict: .zhHantTW, key: "一丝不挂")
+          return (converted, queried)
+        }
+      }
+      var collected: [(String, String?)] = []
+      for try await result in group {
+        collected.append(result)
+      }
+      return collected
+    }
+    #expect(results.count == 32)
+    #expect(
+      results.allSatisfy {
+        $0.0 == "為家國命運而讀書" && $0.1 == "一絲不掛"
+      }
+    )
+  }
+
   // MARK: Private
 
   private func makeEmptyDictionaryStore() -> [String: [String: String]] {
